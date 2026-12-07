@@ -26,7 +26,6 @@ help:
 	@printf '%s\n' \
 	    'make APP=/path/to/eu4                 Build the production carrier under build/prod/' \
 	    'make release APP=/path/to/eu4 TAG=v1  Build and create a local annotated source tag' \
-	    'Run from game directory with EU4_OVERRIDE_APP=/path/to/eu4 and' \
 	    'LD_PRELOAD=/absolute/path/to/build/prod/libeu4_override.so ./eu4'
 
 export TAG

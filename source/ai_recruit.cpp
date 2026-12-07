@@ -71,14 +71,19 @@ SDesiredTypeResult GetNextDesiredArmyType(const CCountry &Country, ESpecialUnitC
     int cavShare = cavShareFP.GetUnderlyingValue();
     int artShare = artShareFP.GetUnderlyingValue();
     int desiredRegiments = Country.GetStrategy().CalcDesiredAmountOfRegiments();
-    int64_t scaled = static_cast<int64_t>(desiredRegiments) * 1000;
-
-    int infTarget = ::Div1000(infShare * scaled) / 1000;
-    int cavTarget = ::Div1000(cavShare * scaled) / 1000;
-    int artTarget = ::Div1000(artShare * scaled) / 1000;
+    const int64_t scaled = static_cast<int32_t>(static_cast<uint32_t>(desiredRegiments) * kFixedPointResolution);
+    const int cavScaled = ::Div1000(cavShare * scaled);
+    const int artScaled = ::Div1000(artShare * scaled);
+    const int infScaled = ::Div1000(infShare * scaled);
+    const int infTarget = infScaled / kFixedPointResolution;
+    const int cavTarget = cavScaled / kFixedPointResolution;
+    const int artTarget = artScaled / kFixedPointResolution;
+    const int infCount = CurrentRegiments[SubUnitType::INFANTRY];
+    const int cavCount = CurrentRegiments[SubUnitType::CAVALRY];
+    const int artCount = CurrentRegiments[SubUnitType::ARTILLERY];
 
     bool onlyInfantryMercs = 0 < NDefines::NAI::ONLY_INFANTRY_MERCS;
-    bool hasProvince = pProvince != nullptr;
+    bool infantryMercs = pGatheringProvince != nullptr || onlyInfantryMercs;
     bool constrained = false;
 
     auto manpowerUsage = [&Country, Category]() -> int
@@ -87,7 +92,7 @@ SDesiredTypeResult GetNextDesiredArmyType(const CCountry &Country, ESpecialUnitC
                                                                                 Category);
         return usage.GetUnderlyingValue();
     };
-    if (hasProvince || onlyInfantryMercs)
+    if (infantryMercs)
     {
         if (manpowerUsage() < 1)
         {
@@ -95,11 +100,12 @@ SDesiredTypeResult GetNextDesiredArmyType(const CCountry &Country, ESpecialUnitC
         }
         else
         {
-            int cap = ::Div1000(static_cast<int64_t>(Country.GetMaxManpower().GetUnderlyingValue()) * 330);
+            int cap = ::Div1000(static_cast<int64_t>(Country.GetMaxManpower().GetUnderlyingValue()) *
+                                kTroopManpowerThreshold);
             if (cap <= Country.GetManpower().GetUnderlyingValue())
                 constrained = true;
             else
-                constrained = (CurrentRegiments[SubUnitType::INFANTRY] * 4 <= infTarget * 3);
+                constrained = (infCount * 4 <= infTarget * 3);
         }
     }
     else
@@ -128,72 +134,40 @@ SDesiredTypeResult GetNextDesiredArmyType(const CCountry &Country, ESpecialUnitC
 
     const auto refineChoice = [&]() -> bool
     {
-        int fallback = choice;
-        if (!constrained)
-        {
-            choice = 1;
-            if ((cavTarget <= CurrentRegiments[SubUnitType::CAVALRY]) || !cavAvail)
-            {
-                if (CurrentRegiments[SubUnitType::ARTILLERY] < artTarget && artAvail)
-                {
-                    fallback = 2;
-                }
-                else
-                {
-                    fallback = choice;
-                    if (!(CurrentRegiments[SubUnitType::CAVALRY] < cavTarget && cavAvail))
-                    {
-                        if (CurrentRegiments[SubUnitType::ARTILLERY] < artTarget && artAvail)
-                            fallback = 2;
-                        else if (!(CurrentRegiments[SubUnitType::CAVALRY] < cavTarget * 2 && cavAvail) &&
-                                 (artTarget * 2 <= CurrentRegiments[SubUnitType::ARTILLERY] || !artAvail))
-                        {
-                            choice = 0;
-                            return false;
-                        }
-                    }
-                }
-            }
-            if (0 >= CurrentRegiments[SubUnitType::CAVALRY])
-            {
-                if (!constrained || (5 < CurrentRegiments[SubUnitType::INFANTRY] || !infAvail))
-                {
-                    choice = 1;
-                    if (!cavAvail)
-                        choice = fallback;
-                    if (1 < CurrentRegiments[SubUnitType::CAVALRY])
-                        choice = fallback;
-                }
-            }
-        }
+        int fallback;
+        if (constrained && infCount < infScaled / (2 * kFixedPointResolution) && infAvail)
+            fallback = 0;
+        else if (cavAvail && cavCount < cavScaled / (2 * kFixedPointResolution))
+            fallback = 1;
+        else if (artAvail && artCount < artScaled / (2 * kFixedPointResolution))
+            fallback = 2;
+        else if (constrained && infCount < infTarget && infAvail)
+            fallback = 0;
+        else if (cavAvail && cavCount < cavTarget)
+            fallback = 1;
+        else if (artAvail && artCount < artTarget)
+            fallback = 2;
+        else if (constrained && infCount < infTarget * 2 && infAvail)
+            fallback = 0;
+        else if (cavAvail && cavCount < cavTarget * 2)
+            fallback = 1;
+        else if (artAvail && artCount < artTarget * 2)
+            fallback = 2;
         else
-        {
-            if (!(infTarget <= CurrentRegiments[SubUnitType::INFANTRY]) && infAvail)
-            {
-                if (2 < CurrentRegiments[SubUnitType::INFANTRY])
-                    return true;
-            }
-            else
-            {
-                choice = 1;
-                return true;
-            }
-        }
-        if ((0 < CurrentRegiments[SubUnitType::CAVALRY]) || !cavAvail)
-        {
-            if (!constrained || (5 < CurrentRegiments[SubUnitType::INFANTRY] || !infAvail))
-            {
-                choice = 1;
-                if (!cavAvail)
-                    choice = fallback;
-                if (1 < CurrentRegiments[SubUnitType::CAVALRY])
-                    choice = fallback;
-            }
-        }
+            return false;
+
+        if (constrained && infCount <= 2 && infAvail)
+            choice = 0;
+        else if (cavCount <= 0 && cavAvail)
+            choice = 1;
+        else if (constrained && infCount <= 5 && infAvail)
+            choice = 0;
+        else
+            choice = cavAvail && cavCount <= 1 ? 1 : fallback;
         return true;
     };
     if (!refineChoice())
-        return {SubUnitType::INFANTRY, false};
+        return {static_cast<SubUnitType>(choice), false};
 
     int chosen = choice;
     const CSubUnitDefinition *chosenDef = Country.GetSubunitTypePreferred(
@@ -203,19 +177,26 @@ SDesiredTypeResult GetNextDesiredArmyType(const CCountry &Country, ESpecialUnitC
     {
         CFixedPoint size(1000);
       chosenMaint = Country.CalcActualLandMaintenanceCost(
-          chosenDef, ESpecialUnitCategory::NORMAL, size, nullptr, nullptr).GetUnderlyingValue();
+          chosenDef, Category, size, nullptr, nullptr).GetUnderlyingValue();
     };
     maintenanceCost1();
     chosen = choice;
     if (vWillingToSpend.GetUnderlyingValue() < chosenMaint)
     {
-        bool freeA = (chosen == 0 || !constrained ||
-                      (infTarget <= CurrentRegiments[SubUnitType::INFANTRY] &&
-                       (Category == ESpecialUnitCategory::MERCENARY || CurrentRegiments[SubUnitType::CAVALRY] < 1)));
-        bool freeB = ((chosen != 2 || cavTarget <= CurrentRegiments[SubUnitType::CAVALRY]) &&
-                      Country.IsAtWar() &&
-                      manpowerUsage() == 0);
-        if (freeA && freeB)
+        const auto useInfantry = [&]() -> bool
+        {
+            if (chosen == 0 || !constrained)
+                return false;
+            if (infCount < infTarget)
+                return true;
+            const int mercenaries = Country.GetNumOfSubUnits(ESpecialUnitCategory::MERCENARY);
+            return Category != ESpecialUnitCategory::MERCENARY && mercenaries > 0;
+        };
+        if (useInfantry())
+            chosen = 0;
+        else if (chosen == 2 && cavCount < cavTarget)
+            chosen = 1;
+        else if (Country.IsAtWar() && manpowerUsage() == 0)
             chosen = 0;
     }
     const CSubUnitDefinition *finalDef = Country.GetSubunitTypePreferred(
@@ -232,7 +213,7 @@ SDesiredTypeResult GetNextDesiredArmyType(const CCountry &Country, ESpecialUnitC
     int buildCost;
     buildCost = Country.GetBuildCost(Category,
                                      static_cast<SubUnitType>(chosen),
-                                     pProvince, 0, nullptr)
+                                     nullptr, 0, nullptr)
                     .GetUnderlyingValue();
     if (pGatheringProvince == nullptr && vWillingToSpend.GetUnderlyingValue() < finalMaint)
     {
@@ -257,7 +238,10 @@ SDesiredTypeResult GetNextDesiredArmyType(const CCountry &Country, ESpecialUnitC
                                                pProvince, 0, nullptr)
                               .GetUnderlyingValue();
                 if (infCost < vLeftToSpend.GetUnderlyingValue())
+                {
+                    finalType = 0;
                     return;
+                }
             }
             finalType = chosen;
             if (chosen == 2)
@@ -279,14 +263,12 @@ SDesiredTypeResult GetNextDesiredArmyType(const CCountry &Country, ESpecialUnitC
     };
     refineCost();
     int refinedType = finalType;
-    if (hasProvince || onlyInfantryMercs)
+    if (infantryMercs)
         finalType = 0;
     if (Category != ESpecialUnitCategory::MERCENARY)
         finalType = refinedType;
     return {static_cast<SubUnitType>(finalType), costFails};
 }
-}
-
 
 bool SLandDisbandEval::WillReallySoonFightRebels(int nMonths, bool bAbortOnNoncontrolled) const
 {
@@ -320,6 +302,7 @@ bool SLandDisbandEval::WillReallySoonFightRebels(int nMonths, bool bAbortOnNonco
     }
     return false;
 }
+}
 
 CFixedPoint CAIRecruitMinister::GetDesiredCavToInfRatio(const CCountry &Country)
 {
@@ -339,7 +322,7 @@ CFixedPoint CAIRecruitMinister::GetDesiredCavToInfRatio(const CCountry &Country)
         const CSubUnitDefinition *infPreferred = Country.GetSubunitTypePreferred(SubUnitType::INFANTRY);
         const CSubUnitDefinition *cavPreferred = Country.GetSubunitTypePreferred(SubUnitType::CAVALRY);
 
-        int combatWidth = Country.GetCombatWidth().GetUnderlyingValue();
+        int combatWidth = Country.GetTechnologyStatus()->GetCombatWidth().GetUnderlyingValue();
         int forceLimit = Country.GetLandForceLimit(nullptr).GetUnderlyingValue();
         int nominalSize = Country.CalcNominalArmySizeNotForAI() * 1000;
         int effLimit = (forceLimit < nominalSize) ? forceLimit : nominalSize;
@@ -351,15 +334,15 @@ CFixedPoint CAIRecruitMinister::GetDesiredCavToInfRatio(const CCountry &Country)
         const int cavPower = ::GetUnitPower(cavPreferred, Country.GetCountryTag()).GetUnderlyingValue();
         const int infPower = ::GetUnitPower(infPreferred, Country.GetCountryTag()).GetUnderlyingValue();
         int ratio = -1;
-        int denom = infPower * cavBuildCost / 1000;
+        int denom = ::Div1000(static_cast<int64_t>(infPower) * cavBuildCost);
         if (denom != 0)
         {
-            int num = cavPower * infBuildCost / 1000;
+            int num = ::Div1000(static_cast<int64_t>(cavPower) * infBuildCost);
             ratio = ::Div1000Checked(num, denom);
         }
-        ratio = ::Div1000(ratio * 2500);
+        ratio = ::Div1000(static_cast<int64_t>(ratio) * 2500);
         int supplyFloor = (99 < supplyFactor) ? supplyFactor : 100;
-        ratio = ::Div1000(ratio * supplyFloor);
+        ratio = ::Div1000(static_cast<int64_t>(ratio) * supplyFloor);
 
         int minCav = NDefines::NAI::MIN_CAV_PERCENTAGE.GetUnderlyingValue() / 100;
         if (capMod[0] < minCav)
@@ -428,12 +411,14 @@ void CAIRecruitMinister::GetDesiredLandRegimentTypeFractions(
     };
     maintenanceCost5();
 
-    int64_t weightedCost = ::Div1000(infMaint * vInfantry.GetUnderlyingValue()) + ::Div1000(cavMaint * vCavalry.GetUnderlyingValue()) + ::Div1000(artMaint * vArtillery.GetUnderlyingValue());
+    int64_t weightedCost = ::Div1000(static_cast<int64_t>(infMaint) * vInfantry.GetUnderlyingValue()) +
+        ::Div1000(static_cast<int64_t>(cavMaint) * vCavalry.GetUnderlyingValue()) +
+        ::Div1000(static_cast<int64_t>(artMaint) * vArtillery.GetUnderlyingValue());
     int64_t totalCost = ::Div1000(weightedCost * nForceLimit.GetUnderlyingValue());
     int64_t costPlus10 = totalCost + 10;
     int available = -1;
     if (costPlus10 != 0)
-        available = ::Div1000Checked(vTotalArmyBudget.GetUnderlyingValue() * 1000, static_cast<int32_t>(costPlus10));
+        available = ::Div1000Checked(vTotalArmyBudget.GetUnderlyingValue(), static_cast<int32_t>(costPlus10));
     if (available >= 1000)
         return;
 
@@ -442,9 +427,9 @@ void CAIRecruitMinister::GetDesiredLandRegimentTypeFractions(
     int infUnaff = -1, cavUnaff = -1, artUnaff = -1;
     if (totalMaint != 0)
     {
-        infUnaff = ::Div1000Checked(::Div1000(infMaint * unaffordable), totalMaint);
-        cavUnaff = ::Div1000Checked(::Div1000(cavMaint * unaffordable), totalMaint);
-        artUnaff = ::Div1000Checked(::Div1000(artMaint * unaffordable), totalMaint);
+        infUnaff = ::Div1000Checked(::Div1000(static_cast<int64_t>(infMaint) * unaffordable), totalMaint);
+        cavUnaff = ::Div1000Checked(::Div1000(static_cast<int64_t>(cavMaint) * unaffordable), totalMaint);
+        artUnaff = ::Div1000Checked(::Div1000(static_cast<int64_t>(artMaint) * unaffordable), totalMaint);
     }
     int cavScaled = ::Div1000((1000 - cavUnaff) * vCavalry.GetUnderlyingValue());
     int infScaled = ::Div1000((1000 - infUnaff) * vInfantry.GetUnderlyingValue());

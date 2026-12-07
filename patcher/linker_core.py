@@ -401,6 +401,9 @@ def main(argv=None):
                          "this mode.")
     ap.add_argument("--runner-corpus", metavar="ELF",
                     help="linked corpus .so whose dynamic definitions satisfy runner imports")
+    ap.add_argument("--pin-object", metavar="OBJ",
+                    help="verify-runner only: object whose undefined app symbols must stay "
+                         "ABS PROVIDE bindings in the corpus .so (boot call pin)")
     ap.add_argument("--host-elf", action="append", nargs="+", default=[], metavar="ELF",
                     help="host runtime ELF(s) whose defined symbols are loader-resolved")
     ap.add_argument("--no-host-auto", action="store_true",
@@ -427,6 +430,8 @@ def main(argv=None):
         ap.error("one of --corpus or --verify-runner is required")
     if bool(args.runner_corpus) != bool(args.verify_runner):
         ap.error("--verify-runner and --runner-corpus must be used together")
+    if args.pin_object and not args.verify_runner:
+        ap.error("--pin-object requires --verify-runner")
     if args.mode == "prod":
         if args.allow_unresolved:
             ap.error("--allow-unresolved is forbidden in prod mode (fail closed)")
@@ -484,18 +489,32 @@ def main(argv=None):
             weak = input_tables[0].weak_undefined
             bad = [r["name"] for r in rows
                    if r["class"] in ("app", "unresolved") and r["name"] not in weak]
+            pinned = []
+            if args.pin_object:
+                pin_table = Table(args.pin_object, args.readelf)
+                host_names = set()
+                for table in host_tables:
+                    host_names |= table.defined.keys()
+                for name in sorted(pin_table.undefined):
+                    if name in weak or name in host_names or name not in app.defined:
+                        continue
+                    defs = input_tables[1].defined.get(name) or []
+                    if defs and all(d["shndx"] != "ABS" for d in defs):
+                        pinned.append(name)
             print("verify-runner %s: provider=%s undefined=%d unprovided=%d "
-                  "host=%d linker_reserved=%d weak=%d textrel=%s bad=%d"
+                  "host=%d linker_reserved=%d weak=%d textrel=%s pinned=%d bad=%d"
                   % (args.verify_runner, args.runner_corpus,
                      len(input_tables[0].undefined), len(undef),
                      sum(1 for r in rows if r["class"] == "host"),
                      sum(1 for r in rows if r["class"] == "linker_reserved"),
-                     len(weak), "yes" if textrel else "no", len(bad)))
+                     len(weak), "yes" if textrel else "no", len(pinned), len(bad)))
             if textrel:
                 print("verify-runner: TEXTREL is forbidden in the PIE runner", file=sys.stderr)
+            for name in pinned:
+                print("verify-runner: boot call not app-pinned: %s" % name, file=sys.stderr)
             for name in bad:
                 print("verify-runner: NOT PROVIDE-defined: %s" % name, file=sys.stderr)
-            return 2 if bad or textrel else 0
+            return 2 if bad or textrel or pinned else 0
         report = build_report(args.app, args.corpus, hosts, undef, internal_removed, rows,
                               mode=args.mode, override=override,
                               patcher=args.patcher if args.mode == "prod" else None)

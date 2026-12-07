@@ -159,6 +159,7 @@ public:
     CFixedPoint GetTotalShips() const;                                                                               
     bool CanDetachDamaged(const CUnit *pUnit) const;                                                                           
     const CGovernmentReformStack &GetReformStack() const;                                                             
+    CGovernmentReformStack &AccessReformStack();                                                                        
     int GetNumOfSubUnits(SubUnitType subUnitType) const;                                                                            
     bool AllowedToBuildShips() const;                                                                                      
     CCountryTag GetTopOverlord(bool bIncludeIndependentSubject) const;                                                

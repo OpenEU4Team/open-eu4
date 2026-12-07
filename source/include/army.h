@@ -120,7 +120,8 @@ public:
 
     CNavy *GetLoadedOn() const;                                                  
     bool IsLoaded() const;                                                   
-    void SetAIDivision(int, int, bool);                                             
+    void SetAIDivision(int, int, bool);                                                                
+    void SetHiredByCountry(CCountryTag, CFixedPoint);                                                                             
 
     inline int GetTransportTarget();                                                            
     inline void SetTransportTarget(int nTransTarget);                                           

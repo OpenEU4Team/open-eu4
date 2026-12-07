@@ -28,6 +28,7 @@ public:
     virtual CFixedPoint GetChecksum() const;                                                            
 
     CFixedPoint GetValue(ModifierType type) const;                                                                  
+    void SetValue(ModifierType type, CFixedPoint value);                                                                        
     bool GetBoolean(ModifierType type) const;                                                                          
     CFixedPoint GetRawValue(ModifierType modifierType) const;                                                           
 

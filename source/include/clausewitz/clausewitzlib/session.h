@@ -4,6 +4,7 @@
 #include <cstdint>
 
 class CCommand;
+class CServer;
 class CSessionInfoObserver;
 class CSessionInfoClassObservable;
 
@@ -41,11 +42,15 @@ class CSession : public CSessionInfoObservable
 public:
     bool Post(CCommand *command);                                                                                                 
     bool Update();                                                                                                         
+    void ClearAllListsForReInitialise();                                                                                                           
+    inline CServer *AccessServer();                                                                                          
     void SetState(ESessionState state);                                                                                                    
     inline void SetBetweenCommandsCallback(void *context, void (*callback)(void *));                                                      
 
 private:
-    uint8_t m_pad0x30[0x818 - 0x30];               
+    uint8_t m_pad0x30[0x58 - 0x30];                
+    CServer *_pServer;                                                         
+    uint8_t m_pad0x60[0x818 - 0x60];               
     void *_pBetweenCommandsUserData;                                                        
     void (*_pBetweenCommandsFunc)(void *);                                                
     uint8_t m_pad0x828[0x880 - 0x828];              

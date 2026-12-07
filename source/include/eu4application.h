@@ -14,6 +14,7 @@ public:
     void InitInMainThread(bool bStandalone, double &Current);                                                                    
     void InitEU4(double Current);                                                                                    
     void InitMap();                                                                                                  
+    void ResetGame(bool bReset);                                                                                        
     HELPER CEU3Graphics *GetGraphics() const;
     inline CSession *GetSession() const;                                             
 

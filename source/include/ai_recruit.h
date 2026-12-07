@@ -107,7 +107,7 @@ private:
 
     int _nCount;                   
 };
-
+namespace {
 struct SLandDisbandEval
 {
     bool bOnlyCheckedType;                                                                    
@@ -125,3 +125,4 @@ struct SDesiredTypeResult
     SubUnitType _Type;                                                        
     bool _bNeedsMoneyBeforeBuildingNext;                                                 
 };
+}

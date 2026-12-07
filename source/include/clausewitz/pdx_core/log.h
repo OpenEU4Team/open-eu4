@@ -28,6 +28,9 @@ public:
     
     static CLogger *AccessInstance();                                                                       
 
+protected:
+    CLogger();                                
+
 private:
     CString *_pOpenLogCommand;                                                 
     CString *_pOpenLogCommandPostfix;                              

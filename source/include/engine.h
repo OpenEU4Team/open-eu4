@@ -188,6 +188,7 @@ constexpr float kTroopLowThreatFactor = 0.5f;
 constexpr float kTroopSubjectFactor = 1.5f;                                                      
 constexpr float kTroopThreatFactor = 5.0f;                                                      
 constexpr int kTroopManpowerBias = 10;                                                     
+constexpr int kTroopManpowerThreshold = 330;                                         
 constexpr int kTroopPriority = 10000;                                             
 
 static constexpr int kDestinationLogSourceLine = 254;                                      
